@@ -28,7 +28,7 @@ httpx
 pyjwt[crypto]
 cryptography
 bcrypt
-pyotp==2.12.2
+pyotp==2.12.4
 pyyaml
 
 # Reading documents (PDF, scanned pages, Word)
