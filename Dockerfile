@@ -2,7 +2,7 @@
 # a package has no ready-made wheel. The final image copies only that environment and the application (see
 # .dockerignore), has no compilers, and runs as an ordinary user. Package versions come from requirements.lock.
 
-FROM python:3.12-slim-trixie AS builder
+FROM python:3.13-slim-trixie AS builder
 
 RUN apt-get update && apt-get install -y --no-install-recommends build-essential \
     && rm -rf /var/lib/apt/lists/*
@@ -18,7 +18,7 @@ RUN pip install torch -c requirements.lock --extra-index-url https://download.py
     && pip install -r requirements.txt -c requirements.lock
 
 
-FROM python:3.12-slim-trixie
+FROM python:3.13-slim-trixie
 
 # libgomp1: threads for torch and onnxruntime. libgl1, libglib2.0-0: OpenCV, which the OCR of scanned pages needs.
 # curl: health checks. age: encrypts backups (scripts/backup.py) and decrypts them for a restore test.
