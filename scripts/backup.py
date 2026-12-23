@@ -19,7 +19,7 @@ Steps, and what makes each one safe:
      scripts/restore.py searches for after a restore.
   4. Encrypt with age to a public key (BACKUP_AGE_RECIPIENT). The archive is streamed into age, so no unencrypted
      archive is ever written; only the snapshot folder exists unencrypted for a moment, next to the output, and it is
-     deleted at the end. The private key is needed only to restore and must not be kept with the backups.
+     deleted at the end (or, if the run is interrupted, by the next run). The private key is needed only to restore and must not be kept with the backups.
   5. Keep 7 daily, 4 weekly and 6 monthly backups (newest of each day, ISO week and month); delete the rest.
   6. Copy to an rclone remote (BACKUP_REMOTE, e.g. gdrive:ATTS-RAG-backups) and apply the same retention there.
   7. Record the result in logs/backup_status.json (read by /health/details) and send it to a push monitor
@@ -54,6 +54,9 @@ ARCHIVE_PREFIX = "atts-"
 ARCHIVE_SUFFIX = ".tar.gz.age"
 PLAIN_SUFFIX = ".tar.gz"
 STAMP_FORMAT = "%Y%m%d-%H%M%S"
+STAGING_PREFIX = ".staging-"   # the unencrypted snapshot of a running backup
+PARTIAL_PREFIX = ".partial-"   # an archive still being written; it gets its real name only when it is complete
+STALE_AFTER = timedelta(hours=3)   # the scheduled task's time limit: anything older belongs to an interrupted run
 STATUS_FILE = os.path.join("logs", "backup_status.json")
 SQLITE_HEADER = b"SQLite format 3\x00"
 SKIP_SUFFIXES = ("-wal", "-shm", "-journal")   # part of the SQLite backup copy, not copied separately
@@ -351,6 +354,30 @@ def select_keep(names: Iterable[str], now: datetime, daily: int = 7, weekly: int
     return keep
 
 
+def remove_interrupted(folder: str, now: datetime) -> List[str]:
+    """Deletes what interrupted runs left behind (closed window, shutdown): their snapshots are unencrypted.
+    Anything younger than STALE_AFTER is left alone, since another backup may be running."""
+    removed = []
+    for name in sorted(os.listdir(folder)):
+        prefix = next((p for p in (STAGING_PREFIX, PARTIAL_PREFIX) if name.startswith(p)), None)
+        if prefix is None:
+            continue
+        stamp = name[len(prefix):].removeprefix(ARCHIVE_PREFIX)[:15]
+        try:
+            if now - datetime.strptime(stamp, STAMP_FORMAT) < STALE_AFTER:
+                continue
+        except ValueError:
+            continue   # not a name this script gives
+        path = os.path.join(folder, name)
+        if os.path.isdir(path):
+            shutil.rmtree(path, ignore_errors=True)
+        else:
+            os.remove(path)
+        if not os.path.exists(path):
+            removed.append(name)
+    return removed
+
+
 def prune_local(folder: str, now: datetime, keep_counts: Sequence[int]) -> List[str]:
     names = [n for n in os.listdir(folder) if parse_stamp(n)]
     keep = select_keep(names, now, *keep_counts)
@@ -443,7 +470,8 @@ def run(argv: Optional[List[str]] = None) -> int:
     started = time.time()
     now = datetime.now()
     stamp = now.strftime(STAMP_FORMAT)
-    staging = os.path.join(out, f".staging-{stamp}")
+    staging = os.path.join(out, f"{STAGING_PREFIX}{stamp}")
+    partial = os.path.join(out, f"{PARTIAL_PREFIX}{ARCHIVE_PREFIX}{stamp}")
 
     try:
         if len(keep_counts) != 3 or min(keep_counts) < 1:
@@ -465,6 +493,9 @@ def run(argv: Optional[List[str]] = None) -> int:
                 raise RuntimeError("rclone was not found: install it or set RCLONE_BIN")
 
         os.makedirs(out, exist_ok=True)
+        interrupted = remove_interrupted(out, now)
+        if interrupted:
+            print(f"Removed the leftovers of {len(interrupted)} interrupted run(s): {', '.join(interrupted)}")
         take_snapshot(root, staging)
         problems = integrity_problems(staging)
         index = index_report(staging)
@@ -493,9 +524,10 @@ def run(argv: Optional[List[str]] = None) -> int:
             json.dump(manifest, f, indent=2)
 
         target = os.path.join(out, f"{ARCHIVE_PREFIX}{stamp}{ARCHIVE_SUFFIX if recipients else PLAIN_SUFFIX}")
-        write_archive(staging, target, age_bin, recipients)
+        write_archive(staging, partial, age_bin, recipients)
         if recipients:
-            check_age_file(target)
+            check_age_file(partial)
+        os.replace(partial, target)
         digest = sha256_file(target)
         removed = prune_local(out, now, keep_counts)
         removed_remote = copy_offsite(rclone_bin, remote, target, now, keep_counts) if remote else []
@@ -526,6 +558,8 @@ def run(argv: Optional[List[str]] = None) -> int:
         return 1
     finally:
         shutil.rmtree(staging, ignore_errors=True)
+        if os.path.exists(partial):
+            os.remove(partial)
 
 
 if __name__ == "__main__":

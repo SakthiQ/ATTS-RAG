@@ -74,6 +74,9 @@ server.
    ```
 6. Run one backup and one restore test by hand (section 6) and check that the Backup monitor turns green.
 
+Both tasks run without a window. Register them again after moving this folder, Python or Node.js, because the tasks
+store those paths. A backup that is interrupted leaves an unencrypted `.staging-*` folder; the next run deletes it.
+
 ### Docker server
 
 1. `BACKUP_AGE_RECIPIENT` and `MONITOR_TOKEN` in `deploy/.env`. Create the backup folder for the container user:

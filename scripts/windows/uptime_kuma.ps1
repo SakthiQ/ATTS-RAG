@@ -32,9 +32,11 @@ if (-not (Test-Path (Join-Path $KumaDir "server\server.js"))) { throw "Uptime Ku
 New-Item -ItemType Directory -Force $DataDir | Out-Null
 
 if ($Register) {
-    # cmd sets the settings for this one process, then starts Kuma hidden
-    $cmdArgs = "/c set UPTIME_KUMA_HOST=127.0.0.1&& set UPTIME_KUMA_PORT=$Port&& set DATA_DIR=$DataDir\&& `"$node`" server\server.js"
-    $action = New-ScheduledTaskAction -Execute "cmd.exe" -Argument $cmdArgs -WorkingDirectory $KumaDir
+    # The path of node is stored in the task: register again after moving Node.js
+    $hidden = Join-Path $PSScriptRoot "run_hidden.vbs"
+    $kumaArgs = "server\server.js --host=127.0.0.1 --port=$Port --data-dir=$($DataDir.Replace('\', '/'))/"
+    $action = New-ScheduledTaskAction -Execute "wscript.exe" -WorkingDirectory $KumaDir `
+        -Argument "//B //Nologo `"$hidden`" `"$node`" $kumaArgs"
     $trigger = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
     $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 `
         -RestartInterval (New-TimeSpan -Minutes 1) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -Hidden

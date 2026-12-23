@@ -6,7 +6,8 @@
   The task runs scripts\backup.py every night. Settings come from the .env file in -DataRoot (BACKUP_DIR,
   BACKUP_AGE_RECIPIENT, BACKUP_REMOTE, BACKUP_HEARTBEAT_URL, AGE_BIN, RCLONE_BIN); see scripts\backup.py.
   If the computer is off at that time, the task runs as soon as it is on again (StartWhenAvailable).
-  It runs only while you are logged on, so it needs no stored password.
+  It runs only while you are logged on, so it needs no stored password, and without a window (run_hidden.vbs):
+  closing the window of a running backup would interrupt it.
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts\windows\backup_task.ps1 -DataRoot C:\path\to\ATTS-RAG
@@ -33,12 +34,14 @@ if ($Unregister) {
 }
 
 if (-not $Python) { $Python = Join-Path $DataRoot ".venv\Scripts\python.exe" }
-foreach ($p in @($Python, (Join-Path $CodeRoot "scripts\backup.py"), (Join-Path $DataRoot "data"))) {
+$hidden = Join-Path $CodeRoot "scripts\windows\run_hidden.vbs"
+foreach ($p in @($Python, $hidden, (Join-Path $CodeRoot "scripts\backup.py"), (Join-Path $DataRoot "data"))) {
     if (-not (Test-Path $p)) { throw "Not found: $p" }
 }
 
 $script = Join-Path $CodeRoot "scripts\backup.py"
-$action = New-ScheduledTaskAction -Execute $Python -Argument "`"$script`" --root `"$DataRoot`"" -WorkingDirectory $CodeRoot
+$action = New-ScheduledTaskAction -Execute "wscript.exe" -WorkingDirectory $CodeRoot `
+    -Argument "//B //Nologo `"$hidden`" `"$Python`" `"$script`" --root `"$DataRoot`""
 $trigger = New-ScheduledTaskTrigger -Daily -At $At
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Hours 3) `
     -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
