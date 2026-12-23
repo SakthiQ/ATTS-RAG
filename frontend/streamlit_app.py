@@ -8,6 +8,8 @@ import threading
 import time
 from datetime import datetime
 
+import trace_view   # next to this file; `streamlit run` puts its folder on the path
+
 # Page configuration
 st.set_page_config(
     page_title="ATTS-RAG — Adaptive Threat-Intelligence RAG",
@@ -52,6 +54,10 @@ SOURCE_TIER_OPTIONS = {
         "desc": "Raw web content or files flagged for potential prompt injection risk."
     }
 }
+
+# Why an answer was rated down: the codes the backend accepts (tracing.FEEDBACK_REASONS) and their labels
+FEEDBACK_REASONS = {"wrong": "Wrong", "incomplete": "Incomplete", "not_relevant": "Not relevant",
+                    "should_have_answered": "Should have answered", "too_slow": "Too slow", "other": "Other"}
 
 # Session State Setup
 if "messages" not in st.session_state:
@@ -996,6 +1002,10 @@ def _admin_documents(docs):
         st.rerun() if r.status_code == 200 else st.error(_error_text(r))
 
 
+def _admin_traces():
+    trace_view.render_traces_page(api, _error_text, FEEDBACK_REASONS, show_tenant=is_super_admin())
+
+
 def _admin_audit():
     event = st.text_input("Only this event (optional)", placeholder="e.g. login, account_updated")
     r = api("GET", "/auth/audit", params={"limit": 300, **({"event": event.strip()} if event.strip() else {})}, timeout=10)
@@ -1018,10 +1028,10 @@ def _admin_audit():
 def render_admin_page(docs):
     scope = "all tenants" if is_super_admin() else f"tenant {(st.session_state.auth_user or {}).get('tenant_id')}"
     st.markdown(f"## 🛠️ Admin · {scope}")
-    # A section picker rather than st.tabs: tabs render every section on each rerun (four sets of API calls), and a
+    # A section picker rather than st.tabs: tabs render every section on each rerun (every section's API calls), and a
     # table drawn inside a hidden tab is measured at zero width
     sections = {"Users": _admin_users, "Invites": _admin_invites, "Documents": lambda: _admin_documents(docs),
-                "Audit log": _admin_audit}
+                "Traces": _admin_traces, "Audit log": _admin_audit}
     section = st.radio("Section", list(sections), horizontal=True, label_visibility="collapsed", key="admin_section")
     sections[section]()
 
@@ -1308,8 +1318,6 @@ def _post_query(question, as_admin, token):
     return {"data": resp.json()}
 
 
-FEEDBACK_REASONS = {"wrong": "Wrong", "incomplete": "Incomplete", "not_relevant": "Not relevant",
-                    "should_have_answered": "Should have answered", "too_slow": "Too slow", "other": "Other"}
 
 
 def _send_feedback(msg_idx, rating, reason=None):
@@ -1475,6 +1483,10 @@ with chat_col:
                             st.caption(f"Trace `{tele.get('trace_id', '')[:12]}` · total {tele.get('total_ms', 0) / 1000:.1f}s · "
                                        f"{stages} · {tele.get('llm_calls', 0)} LLM call(s), {tele.get('prompt_tokens', 0)} prompt / "
                                        f"{tele.get('output_tokens', 0)} output tokens")
+
+                            if tele.get("timeline"):
+                                st.markdown("#### ⏱️ Where the time went")
+                                trace_view.render_timeline(tele["timeline"], key=f"timeline_{msg_idx}")
 
                         if claim_results:
                             st.markdown("#### ✅ Per-Claim NLI Verification Results")

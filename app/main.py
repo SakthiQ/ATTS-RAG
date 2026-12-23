@@ -4,7 +4,7 @@ from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from loguru import logger
 from app.routes import router, vsm
-from app import auth, auth_admin, monitoring
+from app import auth, auth_admin, monitoring, trace_views
 
 # Configure Logger. BACKEND_LOG names the file (default logs/backend.log); BACKEND_LOG=off writes no file
 _backend_log = os.getenv("BACKEND_LOG", os.path.join("logs", "backend.log"))
@@ -104,6 +104,7 @@ app.include_router(auth.router)
 app.include_router(auth_admin.router)
 app.include_router(router)
 app.include_router(monitoring.build_router(vsm))
+app.include_router(trace_views.router)
 
 
 @app.on_event("startup")

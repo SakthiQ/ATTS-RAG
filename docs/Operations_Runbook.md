@@ -133,6 +133,9 @@ The token goes into Kuma's header field by you; it is not stored anywhere else i
 | `atts_llm_wait_ms{quantile,window}` | Time model calls waited for a slot |
 | `atts_feedback{rating,window}` | Thumbs up / down given |
 
+The console's Admin > Traces section shows the same data for people: up to 90 days, per request and summarised. It reads the
+newest 8 MB of traces (topped up from the latest archive after a rotation); `scripts/trace_report.py --log <archive>` reads older ones.
+
 The traffic series read the last 8 MB of `logs/traces.jsonl` within `METRICS_WINDOW_MINUTES`. For long-term charts,
 point Prometheus at `/metrics` with the token, and add Grafana; Uptime Kuma alone keeps up/down history.
 
