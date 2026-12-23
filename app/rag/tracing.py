@@ -183,7 +183,7 @@ class Trace:
             if "." not in s.name:
                 stages[s.name] = round(stages.get(s.name, 0.0) + s.duration_ms, 1)
         return {"trace_id": self.trace_id, "total_ms": round(self.elapsed_ms(), 1), "stages_ms": stages,
-                "llm_calls": len(self.llm_calls), **self._token_totals()}
+                "llm_calls": len(self.llm_calls), **self._token_totals(), "timeline": timeline(self.as_dict())}
 
     def _token_totals(self) -> Dict[str, int]:
         return {"prompt_tokens": sum(c.get("prompt_tokens") or 0 for c in self.llm_calls),
@@ -198,6 +198,23 @@ class Trace:
             "llm_calls": self.llm_calls, **self._token_totals(),
             "errors": self.errors,
         }
+
+
+_TIMELINE_CALL_KEYS = ("purpose", "model", "at_ms", "wait_ms", "wall_ms", "load_ms", "prompt_eval_ms", "eval_ms",
+                       "prompt_tokens", "output_tokens", "tokens_per_s", "status", "done_reason")
+_TIMELINE_VERSION_KEYS = ("generator", "embedding", "reranker", "verifier", "prompt_sha")
+
+
+def timeline(record: Dict[str, Any]) -> Dict[str, Any]:
+    """The part of a trace record any user may see about their own request: when each step ran and for how long, the
+    model calls and the versions used. Span attributes (scores, chunk ids, withheld counts) are left out."""
+    versions = (record.get("attributes") or {}).get("versions") or {}
+    return {
+        "total_ms": record.get("total_ms"),
+        "spans": [{k: s.get(k) for k in ("name", "start_ms", "duration_ms", "status")} for s in record.get("spans", [])],
+        "llm_calls": [{k: c[k] for k in _TIMELINE_CALL_KEYS if c.get(k) is not None} for c in record.get("llm_calls", [])],
+        "versions": {k: versions[k] for k in _TIMELINE_VERSION_KEYS if versions.get(k)},
+    }
 
 
 def llm_usage(response: Any) -> Dict[str, Any]:
