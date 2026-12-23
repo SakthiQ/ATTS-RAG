@@ -164,6 +164,28 @@ def test_an_unencrypted_backup_is_refused_unless_asked_for(install, tmp_path, ca
     assert "last_failure" in status and "last_success" not in status
 
 
+def test_leftovers_of_interrupted_runs_are_deleted_but_a_running_backup_is_not(tmp_path):
+    now = datetime(2026, 12, 23, 12, 0)
+    for name in (".staging-20261222-020000", ".staging-20261223-113000", ".staging-notes"):
+        (tmp_path / name / "data").mkdir(parents=True)
+        (tmp_path / name / "env.backup").write_text("SECRET=1", encoding="utf-8")
+    for name in (".partial-atts-20261222-020000", ".partial-atts-20261223-113000", "atts-20261220-085846.tar.gz.age"):
+        (tmp_path / name).write_text("x", encoding="utf-8")
+    assert backup.remove_interrupted(str(tmp_path), now) == [".partial-atts-20261222-020000", ".staging-20261222-020000"]
+    assert sorted(p.name for p in tmp_path.iterdir()) == [
+        ".partial-atts-20261223-113000", ".staging-20261223-113000", ".staging-notes", "atts-20261220-085846.tar.gz.age"]
+
+
+def test_a_failed_archive_never_gets_a_backup_name(install, tmp_path, monkeypatch):
+    def cut_off(staging, target, age_bin, recipients):
+        pathlib.Path(target).write_bytes(b"half an archive")
+        raise RuntimeError("cut off")
+    monkeypatch.setattr(backup, "write_archive", cut_off)
+    out = tmp_path / "out"
+    assert backup.run(["--root", str(install), "--out", str(out), "--allow-unencrypted"]) == 1
+    assert list(out.iterdir()) == []
+
+
 @needs_age
 def test_encrypted_backup_and_restore_test_round_trip(install, keypair, tmp_path, capsys):
     key, recipient = keypair
