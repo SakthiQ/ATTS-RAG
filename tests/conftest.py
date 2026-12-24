@@ -13,6 +13,11 @@ for _name, _file in (("LAYER3_AUDIT_LOG", "layer3_audit.jsonl"), ("ADMIN_AUDIT_L
                      ("AUTH_AUDIT_LOG", "auth_audit.jsonl"), ("TRACE_LOG", "traces.jsonl"),
                      ("TRACE_FEEDBACK_LOG", "trace_feedback.jsonl")):
     os.environ[_name] = os.path.join(_TEST_LOG_DIR, _file)
+# Nor may a test open the real account database (one that forgets the `users` fixture gets this empty one), or
+# depend on the developer's own .env: load_dotenv keeps values that are already set, even empty ones.
+os.environ["USER_DB_PATH"] = os.path.join(_TEST_LOG_DIR, "users.db")
+for _name in ("REQUIRE_2FA_ROLES", "SIGNUP_MODE", "ATTS_BEHIND_PROXY"):
+    os.environ[_name] = ""
 
 import pytest  # noqa: E402
 

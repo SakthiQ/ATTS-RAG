@@ -9,6 +9,7 @@ import time
 from datetime import datetime
 
 import trace_view   # next to this file; `streamlit run` puts its folder on the path
+import visitor
 
 # Page configuration
 st.set_page_config(
@@ -517,9 +518,14 @@ def check_system_health():
 # ---------------------------------------------------------------------------
 # Authentication helpers
 # ---------------------------------------------------------------------------
+def visitor_headers():
+    """Tells the API which network this visitor is on, for its log-in and sign-up limits (visitor.py)."""
+    return visitor.forwarded_for(st.context.headers.get_all("X-Forwarded-For"))
+
+
 def auth_headers():
     token = st.session_state.get("auth_token")
-    return {"Authorization": f"Bearer {token}"} if token else {}
+    return {**visitor_headers(), **({"Authorization": f"Bearer {token}"} if token else {})}
 
 
 ROLE_LABELS = {"viewer": "Viewer", "user": "User", "tenant_admin": "Tenant admin", "super_admin": "Super admin"}
@@ -570,7 +576,7 @@ def _refresh_session():
     if not token:
         return False
     try:
-        r = requests.post(f"{API_URL}/auth/refresh", json={"refresh_token": token}, timeout=10)
+        r = requests.post(f"{API_URL}/auth/refresh", json={"refresh_token": token}, headers=visitor_headers(), timeout=10)
     except Exception:
         return False
     if r.status_code != 200:
@@ -637,7 +643,7 @@ def render_login_page():
                 if otp:
                     payload["otp"] = otp.strip()
                 try:
-                    r = requests.post(f"{API_URL}/auth/login", json=payload, timeout=10)
+                    r = requests.post(f"{API_URL}/auth/login", json=payload, headers=visitor_headers(), timeout=10)
                 except Exception as exc:
                     st.error(f"Cannot reach the server: {exc}")
                 else:
@@ -664,7 +670,7 @@ def render_login_page():
                     st.error("The two passwords do not match.")
                 else:
                     try:
-                        r = requests.post(f"{API_URL}/auth/password/reset",
+                        r = requests.post(f"{API_URL}/auth/password/reset", headers=visitor_headers(),
                                           json={"username": r_user, "code": r_code, "new_password": r_new}, timeout=10)
                     except Exception as exc:
                         st.error(f"Cannot reach the server: {exc}")
@@ -688,7 +694,7 @@ def render_login_page():
                     if invite.strip():
                         payload["invite_code"] = invite.strip()
                     try:
-                        r = requests.post(f"{API_URL}/auth/signup", json=payload, timeout=10)
+                        r = requests.post(f"{API_URL}/auth/signup", json=payload, headers=visitor_headers(), timeout=10)
                     except Exception as exc:
                         st.error(f"Cannot reach the server: {exc}")
                     else:
@@ -1301,11 +1307,11 @@ def _query_pool():
     return concurrent.futures.ThreadPoolExecutor(max_workers=4)
 
 
-def _post_query(question, as_admin, token):
-    """Runs in a worker thread, so no st.* calls: the token is passed in."""
+def _post_query(question, as_admin, headers):
+    """Runs in a worker thread, so no st.* calls: the headers are passed in."""
     try:
         resp = requests.post(f"{API_URL}/query", json={"question": question, "admin_view": as_admin},
-                             headers={"Authorization": f"Bearer {token}"}, timeout=QUERY_TIMEOUT_S)
+                             headers=headers, timeout=QUERY_TIMEOUT_S)
     except requests.Timeout:
         return {"error": f"No answer after {QUERY_TIMEOUT_S // 60} minutes. The backend may still be busy with "
                          "other questions; please try again shortly."}
@@ -1363,7 +1369,7 @@ def render_feedback(msg_idx, msg):
 
 def _submit(item):
     st.session_state.inflight = {"future": _query_pool().submit(_post_query, item["question"], item["admin_view"],
-                                                                st.session_state.auth_token),
+                                                                auth_headers()),
                                  "started": time.time(), "item": item}
 
 
