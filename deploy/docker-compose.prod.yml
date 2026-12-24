@@ -64,6 +64,7 @@ services:
               "--server.headless=true", "--browser.gatherUsageStats=false"]
     environment:
       ATTS_API_URL: http://backend:8000
+      ATTS_BEHIND_PROXY: "1"   # caddy sets X-Forwarded-For; log-in limits then count each visitor's network
       ATTS_QUERY_TIMEOUT: ${ATTS_QUERY_TIMEOUT:-900}
     expose:
       - "8501"

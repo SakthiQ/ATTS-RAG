@@ -72,9 +72,14 @@ server.
    ```powershell
    powershell -ExecutionPolicy Bypass -File scripts\windows\backup_task.ps1 -DataRoot <ATTS-RAG folder>
    ```
-6. Run one backup and one restore test by hand (section 6) and check that the Backup monitor turns green.
+6. Start the app at log-on, without a window (API on `127.0.0.1:8100`, console on `127.0.0.1:8501`); use port 8100 in
+   the monitors of section 4:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts\windows\app_tasks.ps1 -Register -Start
+   ```
+7. Run one backup and one restore test by hand (section 6) and check that the Backup monitor turns green.
 
-Both tasks run without a window. Register them again after moving this folder, Python or Node.js, because the tasks
+All these tasks run without a window. Register them again after moving this folder, Python or Node.js, because the tasks
 store those paths. A backup that is interrupted leaves an unencrypted `.staging-*` folder; the next run deletes it.
 
 ### Docker server
@@ -111,7 +116,7 @@ All with a 60-second interval and 3 retries before an alert, except the Backup p
 
 | Monitor | Type | Target (Windows / Docker) | Alerts when |
 |---|---|---|---|
-| API | HTTP | `http://127.0.0.1:8000/health` / `http://backend:8000/health` | The backend does not answer. Windows: start it again; Docker restarts it by itself after 3 failed checks. |
+| API | HTTP | `http://127.0.0.1:8100/health` (Windows tasks) / `http://backend:8000/health` | The backend does not answer. Windows: `app_tasks.ps1 -Stop -Start`; Docker restarts it by itself after 3 failed checks. |
 | Health details | HTTP, header `Authorization: Bearer <MONITOR_TOKEN>` | `.../health/details` | Any check of section 3 fails (HTTP 503). The alert shows the body's `failing` list. |
 | Ollama | HTTP | `http://127.0.0.1:11434/api/tags` / `http://ollama:11434/api/tags` | Ollama is down. |
 | Console | HTTP | `http://127.0.0.1:8501/_stcore/health` / `http://streamlit:8501/_stcore/health` | The Streamlit console is down. |
